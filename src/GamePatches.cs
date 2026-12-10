@@ -90,7 +90,7 @@ namespace SprocketWaterPhysics
                 {
                     VehicleUtil.SetPropeller(vName, vehicle, obj, v);
                     editor.RequestRedraw();
-                }), "This part pushes the vehicle when it is under water. Power follows the tracks on its side, so steering works.");
+                }), "This part pushes the vehicle when it is under water. Power follows the tracks on its side (or the throttle and steering if there are no tracks), so steering works.");
 
                 if (propOn)
                 {

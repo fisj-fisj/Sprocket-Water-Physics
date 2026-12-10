@@ -46,6 +46,8 @@ namespace SprocketWaterPhysics
             public readonly List<Element> Elements = new();
             public readonly List<TrackInfo> Tracks = new();
             public VehicleController Controller;
+            public bool HaveInput;        // true when the player's throttle/steer were read this step
+            public float Throttle, Steer; // driver input (-1..1); used by propellers on vehicles without tracks
             public float MaxTrackSpeed = 4f;
             public float SubmergedVolume, FloatVolume;
             public int Propellers;
@@ -394,6 +396,9 @@ namespace SprocketWaterPhysics
                 try { throttle = t.Controller.throttleTarget; steer = t.Controller.steerTarget; haveInput = true; }
                 catch { t.Controller = null; }
             }
+            t.HaveInput = haveInput;
+            t.Throttle = Mathf.Clamp(throttle, -1f, 1f);
+            t.Steer = Mathf.Clamp(steer, -1f, 1f);
 
             var body = t.Body;
             Vector3 fwd = body.transform.forward;
@@ -484,14 +489,29 @@ namespace SprocketWaterPhysics
             float frac = CenterSubmersion(el, out var center, out _);
             if (frac <= 0f) return;
 
-            // which side of the hull is the propeller on? it follows that side's track speed (so steering works)
+            // which side of the hull is the propeller on? (left is negative local X)
             float local = t.Body.transform.InverseTransformPoint(center).x;
-            float left = 0f, right = 0f; int nl = 0, nr = 0;
-            foreach (var tr in t.Tracks) { if (tr.Left) { left += tr.Speed; nl++; } else { right += tr.Speed; nr++; } }
-            if (nl > 0) left /= nl;
-            if (nr > 0) right /= nr;
-            float sideSpeed = local < -0.4f && nl > 0 ? left : local > 0.4f && nr > 0 ? right : (left + right) / Math.Max(1, (nl > 0 ? 1 : 0) + (nr > 0 ? 1 : 0));
-            float cmd = Mathf.Clamp(sideSpeed / Math.Max(t.MaxTrackSpeed, 2f), -1f, 1f);
+            bool isLeft = local < -0.4f, isRight = local > 0.4f;
+
+            float cmd;
+            if (t.Tracks.Count > 0)
+            {
+                // tracked vehicle: follow that side's track speed (so steering works)
+                float left = 0f, right = 0f; int nl = 0, nr = 0;
+                foreach (var tr in t.Tracks) { if (tr.Left) { left += tr.Speed; nl++; } else { right += tr.Speed; nr++; } }
+                if (nl > 0) left /= nl;
+                if (nr > 0) right /= nr;
+                float sideSpeed = isLeft && nl > 0 ? left : isRight && nr > 0 ? right : (left + right) / Math.Max(1, (nl > 0 ? 1 : 0) + (nr > 0 ? 1 : 0));
+                cmd = Mathf.Clamp(sideSpeed / Math.Max(t.MaxTrackSpeed, 2f), -1f, 1f);
+            }
+            else
+            {
+                // no tracks (boat, wheeled amphibian...): use the driver's throttle and steering directly.
+                // Same convention as the track fallback: left side = throttle + steer, right side = throttle - steer.
+                if (!t.HaveInput) return; // nobody driving (e.g. AI or parked): no thrust
+                float steerPart = isLeft ? t.Steer : isRight ? -t.Steer : 0f;
+                cmd = Mathf.Clamp(t.Throttle + steerPart, -1f, 1f);
+            }
             if (Math.Abs(cmd) < 0.02f) return;
 
             Vector3 dir = d.PropAlongPart ? el.Obj.transform.forward : vehicleFwd;
