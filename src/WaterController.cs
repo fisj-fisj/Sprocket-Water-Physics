@@ -75,6 +75,13 @@ namespace SprocketWaterPhysics
 
         void Scan()
         {
+            // Keep last scan's objects: they hold state that takes time to learn (belt direction, top belt speed,
+            // which parts were already under water). Rebuilding them every second threw all of that away.
+            var previous = new Dictionary<IntPtr, Tracked>();
+            foreach (var old in tracked)
+            {
+                try { previous[old.Vehicle.Pointer] = old; } catch { }
+            }
             tracked.Clear();
             inDesigner = false;
             try { inDesigner = Object.FindObjectsByType<Sprocket.VehicleDesigner.VehicleDesignerCore>(FindObjectsSortMode.None).Length > 0; }
@@ -102,7 +109,35 @@ namespace SprocketWaterPhysics
             foreach (var v in vehicles)
             {
                 if (v == null) continue;
-                var t = new Tracked { Vehicle = v, Name = VehicleUtil.NameOf(v) };
+                previous.TryGetValue(v.Pointer, out var prev);
+                var t = prev ?? new Tracked();
+                t.Vehicle = v;
+                t.Name = VehicleUtil.NameOf(v);
+
+                // index what we had before clearing the lists
+                Dictionary<int, Element> oldElements = null;
+                Dictionary<IntPtr, TrackInfo> oldTracks = null;
+                if (prev != null)
+                {
+                    oldElements = new Dictionary<int, Element>();
+                    foreach (var e0 in t.Elements)
+                    {
+                        try { if (e0.Obj != null) oldElements[VehicleUtil.VuidOf(e0.Obj)] = e0; } catch { }
+                    }
+                    oldTracks = new Dictionary<IntPtr, TrackInfo>();
+                    foreach (var tr0 in t.Tracks)
+                    {
+                        try { if (tr0.Track != null) oldTracks[tr0.Track.Pointer] = tr0; } catch { }
+                    }
+                }
+                t.Elements.Clear();
+                t.Tracks.Clear();
+                t.FloatVolume = 0f;
+                t.Propellers = 0;
+                t.FirstPropeller = null;
+                t.Body = null;
+                t.Controller = null;
+
                 try { t.Body = v.body; } catch { }
                 t.Simulated = t.Body != null && !t.Body.isKinematic;
                 t.Design = DesignStore.Get(t.Name, false);
@@ -115,10 +150,18 @@ namespace SprocketWaterPhysics
                     {
                         foreach (var o in VehicleUtil.AllObjects(v))
                         {
-                            if (o == null || !parts.TryGetValue(VehicleUtil.VuidOf(o), out var e)) continue;
+                            if (o == null) continue;
+                            int vuid = VehicleUtil.VuidOf(o);
+                            if (!parts.TryGetValue(vuid, out var e)) continue;
                             var rb = o.GetComponentInParent<Rigidbody>();
                             if (rb == null || rb.isKinematic) rb = t.Body;
-                            t.Elements.Add(new Element { Obj = o, Body = rb, Data = e });
+                            Element el;
+                            if (oldElements != null && oldElements.TryGetValue(vuid, out el) && el.Obj != null && el.Obj.Pointer == o.Pointer)
+                            {
+                                el.Body = rb; el.Data = e; // same part as before: keep PrevUnder / Frac
+                            }
+                            else el = new Element { Obj = o, Body = rb, Data = e };
+                            t.Elements.Add(el);
                             if (e.Floatable) t.FloatVolume += e.Volume;
                             if (e.Propeller) { t.Propellers++; t.FirstPropeller ??= o; }
                         }
@@ -133,7 +176,9 @@ namespace SprocketWaterPhysics
                         foreach (var tr in v.GetComponentsInChildren<TrackAssembly>(true))
                         {
                             if (tr == null) continue;
-                            var info = new TrackInfo { Track = tr };
+                            TrackInfo info;
+                            if (oldTracks != null && oldTracks.TryGetValue(tr.Pointer, out info)) info.Track = tr; // keeps Sign, Behaviour, PrevUnder
+                            else info = new TrackInfo { Track = tr };
                             try { info.Left = tr.LeftSide; } catch { }
                             try
                             {
