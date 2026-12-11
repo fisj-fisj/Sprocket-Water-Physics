@@ -45,6 +45,7 @@ namespace SprocketWaterPhysics
         internal ConfigEntry<string> DriveTaskId;
         internal ConfigEntry<string> DriveInterfaceId;
         internal ConfigEntry<string> DriveIconId;
+        internal ConfigEntry<string> DriveHostType;
 
         public override void Load()
         {
@@ -88,6 +89,7 @@ namespace SprocketWaterPhysics
                 "Optional override of the driver operable's TaskIdentifier (leave empty to copy it from a real driver found in the log).");
             DriveInterfaceId = Config.Bind("PropellerDrive", "InterfaceIdentifier", "", "Optional override of the driver operable's InterfaceIdentifier.");
             DriveIconId = Config.Bind("PropellerDrive", "IconIdentifier", "", "Optional override of the driver operable's IconIdentifier.");
+            DriveHostType = Config.Bind("PropellerDrive", "HostComponentType", "PowertrainSteeringControls", "Name of the component the driver role is attached to (the part the driver operates). Falls back to the propeller part if the vehicle has none.");
 
             DesignStore.Load();
             PropellerDrive.Init();
