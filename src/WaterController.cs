@@ -46,6 +46,7 @@ namespace SprocketWaterPhysics
             public readonly List<Element> Elements = new();
             public readonly List<TrackInfo> Tracks = new();
             public VehicleController Controller;
+            public VehicleObject FirstPropeller; // part used to hang the propeller drive role on
             public bool HaveInput;        // true when the player's throttle/steer were read this step
             public float Throttle, Steer; // driver input (-1..1); used by propellers on vehicles without tracks
             public float MaxTrackSpeed = 4f;
@@ -119,7 +120,7 @@ namespace SprocketWaterPhysics
                             if (rb == null || rb.isKinematic) rb = t.Body;
                             t.Elements.Add(new Element { Obj = o, Body = rb, Data = e });
                             if (e.Floatable) t.FloatVolume += e.Volume;
-                            if (e.Propeller) t.Propellers++;
+                            if (e.Propeller) { t.Propellers++; t.FirstPropeller ??= o; }
                         }
                     }
                     catch (Exception ex) { Plugin.L.LogWarning($"Could not read parts of '{t.Name}': {ex.Message}"); }
@@ -150,8 +151,17 @@ namespace SprocketWaterPhysics
                     }
                     catch (Exception ex) { Plugin.L.LogWarning($"Could not read tracks of '{t.Name}': {ex.Message}"); }
                 }
+                if (Plugin.Instance.LogCrew.Value) PropellerDrive.Observe(v, t.Name);
+                if (t.Propellers > 0) PropellerDrive.Ensure(v, t.Name, t.FirstPropeller);
                 tracked.Add(t);
             }
+            try
+            {
+                var live = new HashSet<IntPtr>();
+                foreach (var tv in tracked) live.Add(tv.Vehicle.Pointer);
+                PropellerDrive.Prune(live);
+            }
+            catch { }
 
             var summary = $"{tracked.Count} vehicle(s), designer={inDesigner}: " + string.Join(", ", tracked.ConvertAll(t =>
                 $"'{t.Name}' {(t.Simulated ? "physics" : "static")}, {t.Elements.Count} water parts, {t.Tracks.Count} tracks{(t.Design?.PaddleTracks == true ? " (paddle)" : "")}{(t.Controller != null ? ", player" : "")}"));
@@ -508,9 +518,13 @@ namespace SprocketWaterPhysics
             {
                 // no tracks (boat, wheeled amphibian...): use the driver's throttle and steering directly.
                 // Same convention as the track fallback: left side = throttle + steer, right side = throttle - steer.
-                if (!t.HaveInput) return; // nobody driving (e.g. AI or parked): no thrust
-                float steerPart = isLeft ? t.Steer : isRight ? -t.Steer : 0f;
-                cmd = Mathf.Clamp(t.Throttle + steerPart, -1f, 1f);
+                float thr = t.Throttle, str = t.Steer;
+                bool have = t.HaveInput;
+                // the mod's own driver role (PropellerDrive) delivers the inputs directly when it exists
+                if (PropellerDrive.TryGetInput(t.Vehicle, out var pt, out var ps)) { thr = pt; str = ps; have = true; }
+                if (!have) return; // nobody driving (e.g. AI or parked): no thrust
+                float steerPart = isLeft ? str : isRight ? -str : 0f;
+                cmd = Mathf.Clamp(thr + steerPart, -1f, 1f);
             }
             if (Math.Abs(cmd) < 0.02f) return;
 

@@ -40,6 +40,11 @@ namespace SprocketWaterPhysics
         internal ConfigEntry<float> SplashScale;
         internal ConfigEntry<float> PaddleEfficiency;
         internal ConfigEntry<float> UiScale;
+        internal ConfigEntry<bool> PropDriveEnabled;
+        internal ConfigEntry<bool> LogCrew;
+        internal ConfigEntry<string> DriveTaskId;
+        internal ConfigEntry<string> DriveInterfaceId;
+        internal ConfigEntry<string> DriveIconId;
 
         public override void Load()
         {
@@ -75,7 +80,17 @@ namespace SprocketWaterPhysics
             MenuKey = Config.Bind("UI", "MenuKey", KeyCode.F8, "Key that opens/closes the Water Physics menu.");
             UiScale = Config.Bind("UI", "UiScale", 1f, "Scale of the mod's on-screen menus.");
 
+            PropDriveEnabled = Config.Bind("PropellerDrive", "Enabled", false,
+                "EXPERIMENTAL: give vehicles with a propeller but no engine/transmission a driver crew role, so boats can be driven. Needs a game restart.");
+            LogCrew = Config.Bind("PropellerDrive", "LogCrew", true,
+                "Write every vehicle's crew operables (roles) to the log when they change. Useful for diagnosing the driver role.");
+            DriveTaskId = Config.Bind("PropellerDrive", "TaskIdentifier", "",
+                "Optional override of the driver operable's TaskIdentifier (leave empty to copy it from a real driver found in the log).");
+            DriveInterfaceId = Config.Bind("PropellerDrive", "InterfaceIdentifier", "", "Optional override of the driver operable's InterfaceIdentifier.");
+            DriveIconId = Config.Bind("PropellerDrive", "IconIdentifier", "", "Optional override of the driver operable's IconIdentifier.");
+
             DesignStore.Load();
+            PropellerDrive.Init();
 
             try
             {

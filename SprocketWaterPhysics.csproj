@@ -42,6 +42,7 @@
     <Reference Include="$(InteropDir)\Sprocket.VehicleController.dll" Private="false" />
     <Reference Include="$(InteropDir)\Sprocket.VehicleControl.dll" Private="false" />
     <Reference Include="$(InteropDir)\Sprocket.Powertrains.dll" Private="false" />
+    <Reference Include="$(InteropDir)\Sprocket.Vehicles.Powertrains.dll" Private="false" />
   </ItemGroup>
 
   <!-- Optional: copy the built DLL straight into the game's plugin folder -->
